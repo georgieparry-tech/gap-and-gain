@@ -19,6 +19,10 @@ Same setup as the Lease Renewal portal:
 Search for `const MARKET=`:
 
 - `districts`, `suburbs`: the geography. Widen to other markets here.
-- `links`: the "Next steps" buttons (listings, Loan Market, Ray White Now, Performance report). Leave a `url` blank to hide a button; `{suburb}` in a label or URL is replaced with the Buy suburb.
+- `links`: the "Next steps" buttons (listings, appraisal, Loan Market, Ray White Now, Performance report). Leave a `url` blank to hide a button; `{suburb}` in a label or URL is replaced with the Buy suburb.
 
 Duty rates and selling-cost assumptions are edited in the page under Agent tools.
+
+## Monthly Performance report
+
+Replace `performance-report.pdf` with the new month's PDF (keep the same file name) and commit. Netlify redeploys automatically.
