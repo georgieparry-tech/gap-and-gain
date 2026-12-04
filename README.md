@@ -6,15 +6,14 @@ Same setup as the Lease Renewal portal:
 
 - `index.html`: the whole page (static).
 - `netlify/functions/api.mjs`: handles `/api/*` and calls NEOVAL with the key held on the server. The browser never sends SQL.
-- `netlify/edge-functions/auth.js`: password gate in front of everything (page, `/api/*`, the PDF).
-- `netlify.toml`: publish `.`, functions in `netlify/functions`, edge functions in `netlify/edge-functions`.
+- `netlify.toml`: publish `.`, functions in `netlify/functions`.
 
 ## Netlify setup
 
 1. Add new site → Import an existing project → GitHub → this repo. No build command; publish directory `.`.
 2. Site configuration → Environment variables → add `NEOVAL_API_KEY` (mark as secret). The Lease Renewal site's key works.
-   Add `SITE_PASSWORD` too (mark as secret). Without it the site stays locked. Changing it signs everyone out. Sign out at `/__logout`.
-3. Deploy. The pill in the top bar should say "Live NEOVAL data". `/api/health` returns `{"neoval":true}` when the key is set.
+3. Project configuration → Access & security → Visitor access: password protection on (same as Lease Renewal). This covers the page, `/api/*` and the PDF.
+4. Deploy. The pill in the top bar should say "Live NEOVAL data". `/api/health` returns `{"neoval":true}` when the key is set.
 
 ## Settings in `index.html`
 
