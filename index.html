@@ -181,6 +181,11 @@ tr.sel td{background:#fffbd6}
 .ctaLinks a{display:inline-flex;align-items:center;gap:6px;font-weight:900;font-size:14px;padding:10px 16px;border-radius:999px;text-decoration:none;background:#fff;color:var(--ink)}
 .ctaLinks a.pri{background:var(--yellow)}
 .ctaLinks a:hover{filter:brightness(.95)}
+.agc{display:flex;gap:10px;align-items:center;min-height:44px}
+.agc img,.agc .ph{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:var(--yellow);display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:var(--ink)}
+.agc b{display:block;color:var(--ink)}.agc span{font-size:12px;color:var(--text-secondary)}
+.pfPhoto{width:54px;height:54px;border-radius:50%;object-fit:cover;float:right;margin-left:10px}
+.ctaAg{display:flex;align-items:center;gap:12px}.ctaAg img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid var(--yellow)}
 /* agent */
 .agentOnly{}
 body.client .agentOnly{display:none!important}
@@ -252,8 +257,10 @@ body.client .agentOnly{display:none!important}
     </div>
     <div class="fgrid agentOnly" style="margin-top:14px">
       <div class="f s4"><label for="iClient">Prepared for</label><input id="iClient" placeholder="Client name (optional)"></div>
-      <div class="f s4"><label for="iAgent">Prepared by</label><input id="iAgent" placeholder="Your name (optional)"></div>
-      <div class="f s4"><label for="iAgentC">Your phone / email</label><input id="iAgentC" placeholder="Shown on the report"></div>
+      <div class="f s4" id="agSelWrap"><label for="iAgentSel">Prepared by</label><select id="iAgentSel"><option value="">Choose your name…</option></select></div>
+      <div class="f s4" id="agCard"></div>
+      <div class="f s4 agManual"><label for="iAgent">Prepared by</label><input id="iAgent" placeholder="Your name (optional)"></div>
+      <div class="f s4 agManual"><label for="iAgentC">Your phone / email</label><input id="iAgentC" placeholder="Shown on the report"></div>
     </div>
     <div class="formFoot">
       <span class="note" id="formNote">Choose both suburbs from the list.</span>
@@ -596,9 +603,10 @@ function render(){
   $('#rTitle').textContent=`${sN} → ${bN}`;
   const bedTxt=(t,b)=>b==='ALL'?TYPE_W[t][1]:b+'-bed '+TYPE_W[t][1];
   $('#rSub').textContent=sameType&&S.sBeds===S.bBeds?`${cap(bedTxt(S.sType,S.sBeds))} · ${S.look}-year view · data to ${mL(R.now.m)}`:`Selling: ${bedTxt(S.sType,S.sBeds)} · Buying: ${bedTxt(S.bType,S.bBeds)} · ${S.look}-year view · data to ${mL(R.now.m)}`;
-  $('#rPf').innerHTML=(S.client?`Prepared for<b>${esc(S.client)}</b>`:'')+(S.agent?`<div style="margin-top:4px">by <b style="display:inline">${esc(S.agent)}</b>${S.agentC?' · '+esc(S.agentC):''}</div>`:'')+`<div>${MARKET.office} · ${today()}</div>`;
+  const AG=agentInfo();
+  $('#rPf').innerHTML=(AG.photo?`<img class="pfPhoto" src="${esc(AG.photo)}" alt="">`:'')+(S.client?`Prepared for<b>${esc(S.client)}</b>`:'')+(AG.name?`<div style="margin-top:4px">by <b style="display:inline">${esc(AG.name)}</b>${AG.title?', '+esc(AG.title):''}</div>${AG.contact?`<div>${esc(AG.contact)}</div>`:''}`:'')+`<div>${MARKET.office} · ${today()}</div>`;
   $('#ctaLinks').innerHTML=Object.entries(MARKET.links).filter(([k,l])=>l&&l.url&&(!l.hostedOnly||MODE==='api')).map(([k,l],i)=>`<a href="${esc(l.url.replace('{suburb}',encodeURIComponent(S.buy.name)))}" target="_blank" rel="noopener" class="${k==='listings'?'pri':''}">${esc(l.label.replace('{suburb}',S.buy.name))} →</a>`).join('');
-  $('#ctaWho').innerHTML=S.agent?`${esc(S.agent)}<span> · ${esc(MARKET.office)}${S.agentC?' · '+esc(S.agentC):''}</span>`:`${esc(MARKET.office)}<span> · your local team</span>`;
+  $('#ctaWho').innerHTML=AG.name?`<div class="ctaAg">${AG.photo?`<img src="${esc(AG.photo)}" alt="">`:''}<div>${esc(AG.name)}<span> · ${esc(AG.title||MARKET.office)}</span>${AG.contact?`<br><span>${esc(AG.contact)}</span>`:''}</div></div>`:`${esc(MARKET.office)}<span> · your local team</span>`;
   // verdict
   const V=$('#vMain'); const pkM=mL(R.pk.m), loM=mL(R.lo.m);
   let scope, head, sub;
@@ -857,6 +865,31 @@ async function run(){
   finally{if(my===runSeq)btn.disabled=false}
 }
 
+/* ================= TEAM ================= */
+// team.json sits beside index.html: [{id,name,title,phone,email,photo}] (photo = data URI or a path such as photos/jane-citizen.jpg)
+let TEAM=[];
+const initials=n=>String(n||'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
+function agentInfo(){
+  const t=S.agentId&&TEAM.find(x=>x.id===S.agentId);
+  if(t) return {name:t.name,title:t.title||'',photo:t.photo||'',contact:[t.phone,t.email].filter(Boolean).join(' · ')};
+  return {name:S.agent||'',title:'',photo:'',contact:S.agentC||''};
+}
+function renderTeam(){
+  const has=TEAM.length>0;
+  $('#agSelWrap').classList.toggle('hidden',!has);$('#agCard').classList.toggle('hidden',!has);
+  $$('.agManual').forEach(e=>e.classList.toggle('hidden',has&&S.agentId!=='__other'));
+  if(!has)return;
+  const sorted=[...TEAM].sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  $('#iAgentSel').innerHTML='<option value="">Choose your name…</option>'+sorted.map(t=>`<option value="${esc(t.id)}" ${t.id===S.agentId?'selected':''}>${esc(t.name)}${t.title?' · '+esc(t.title):''}</option>`).join('')+`<option value="__other" ${S.agentId==='__other'?'selected':''}>Someone else (type it)</option>`;
+  const t=TEAM.find(x=>x.id===S.agentId);
+  $('#agCard').innerHTML=t?`<div class="agc">${t.photo?`<img src="${esc(t.photo)}" alt="">`:`<span class="ph">${esc(initials(t.name))}</span>`}<div><b>${esc(t.name)}</b><span>${esc([t.phone,t.email].filter(Boolean).join(' · ')||t.title||'')}</span></div></div>`:'<span class="note">Pick your name to put your photo and contact details on the report.</span>';
+}
+async function loadTeam(){
+  try{const r=await fetch('team.json',{cache:'no-cache'});if(r.ok){const j=await r.json();if(Array.isArray(j))TEAM=j.filter(x=>x&&x.id&&x.name)}}catch(e){}
+  renderTeam(); if(D&&D.R&&!D.R.err)render();
+}
+$('#iAgentSel').addEventListener('change',e=>{S.agentId=e.target.value||null;save();renderTeam();if(D&&D.R&&!D.R.err)render()});
+
 /* ================= FORM ================= */
 function bedOpts(sel,type,v){sel.innerHTML=BEDS[type].map(b=>`<option value="${b}" ${b===v?'selected':''}>${b==='ALL'?'All bedrooms':b+' bedrooms'}</option>`).join('')}
 function fillForm(){
@@ -1002,7 +1035,7 @@ $('#copyBtn').addEventListener('click',async()=>{
 load();
 if(!S.sell&&!S.buy){S.sell=SUBS.find(s=>s.name==='Ngunnawal');S.buy=SUBS.find(s=>s.name==='Ainslie')}
 else{ if(S.sell)S.sell=SUBS.find(s=>s.code===S.sell.code&&s.name===S.sell.name)||null; if(S.buy)S.buy=SUBS.find(s=>s.code===S.buy.code&&s.name===S.buy.name)||null }
-setView(S.view||'client');fillForm();drawDuty();
+setView(S.view||'client');fillForm();drawDuty();loadTeam();
 if(S.sell&&S.buy){$('#repSec').classList.remove('hidden');$('#repMsg').innerHTML='<div class="msg"><span class="spin"></span>Connecting to NEOVAL…</div>';$('#report').classList.add('hidden')}
 initCaps();
 })();
