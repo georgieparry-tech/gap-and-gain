@@ -148,7 +148,8 @@ tr.sel td{background:#fffbd6}
 .big .n{font:900 clamp(44px,5.5vw,64px)/1 Lato,sans-serif;color:var(--yellow);letter-spacing:-.01em}
 .big .t{font-size:16px;margin-top:10px;line-height:1.35}
 .big .s{font-size:12px;color:#c9c9c9;margin-top:8px}
-.plain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.plain{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+@media (max-width:1100px){.plain{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:860px){.plain{grid-template-columns:1fr}}
 .pc{background:var(--surface-2);border-radius:12px;padding:16px 18px;border-top:4px solid var(--yellow)}
 .pc .k{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
@@ -272,9 +273,19 @@ body.client .agentOnly{display:none!important}
   <section id="repSec" class="hidden">
     <h2 class="secH"><span class="no">2</span>Your answer</h2>
     <div class="repBar">
-      <button type="button" class="cbtn dark" id="pdfBtn">Download for PDF</button>
+      <button type="button" class="cbtn" id="sendBtn">Send to client</button>
+      <button type="button" class="cbtn ghost sm" id="pdfBtn">Full report (PDF)</button>
       <button type="button" class="cbtn ghost sm" id="copyBtn">Copy summary</button>
       <span class="status" id="repStatus"></span>
+    </div>
+    <div class="card hidden" id="sendBox">
+      <div class="head"><h3 class="h2">Send to client</h3><span class="status" id="sendStatus"></span></div>
+      <p class="note" style="margin:2px 0 10px">A one-page summary with your photo and details. Download it, then attach it to the email below.</p>
+      <div class="fgrid">
+        <div class="f s4"><label for="cEmail">Client’s email (optional)</label><input id="cEmail" type="email" placeholder="name@example.com"></div>
+        <div class="f s8" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><button type="button" class="cbtn dark" id="sumPdf">Download one-page PDF</button><a class="cbtn ghost sm" id="mailLink" href="#" target="_blank" rel="noopener">Open in email</a><button type="button" class="cbtn ghost sm" id="mailCopy">Copy email text</button></div>
+        <div class="f s12"><label for="mailText">Email text</label><textarea id="mailText" rows="11" style="width:100%;font:inherit;font-size:14px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;line-height:1.5"></textarea></div>
+      </div>
     </div>
     <div id="repMsg"></div>
     <div class="report" id="report">
@@ -332,6 +343,8 @@ body.client .agentOnly{display:none!important}
         <div class="f"><label for="cMkt">Marketing ($)</label><input id="cMkt" type="number" step="100"></div>
         <div class="f"><label for="cLs">Conveyancing, sale ($)</label><input id="cLs" type="number" step="100"></div>
         <div class="f"><label for="cLb">Conveyancing, purchase ($)</label><input id="cLb" type="number" step="100"></div>
+        <div class="f"><label for="lRate">Home loan rate (% p.a.)</label><input id="lRate" type="number" step="0.05"></div>
+        <div class="f"><label for="lYears">Loan term (years)</label><input id="lYears" type="number" step="1" min="5" max="40"></div>
         <div class="f"><span class="lbl">Buying as</span><div class="seg" id="buyer"><button type="button" data-v="oo" aria-pressed="true">Owner-occupier</button><button type="button" data-v="inv" aria-pressed="false">Investor</button></div></div>
       </div>
     </div>
@@ -453,7 +466,7 @@ function calcDuty(rows,v){
 
 /* ================= STATE ================= */
 const S={sell:null,buy:null,sType:'HOUSE',bType:'HOUSE',sBeds:'ALL',bBeds:'ALL',own:null,bPrice:null,look:5,client:'',agent:'',agentC:'',
-  rates:[0,5,10],scen:1,comm:2.2,mkt:6000,ls:1800,lb:2500,buyer:'oo',view:'client',duty:clone(DUTY_DEFAULT)};
+  rates:[0,5,10],scen:1,loanRate:6.25,loanYears:30,comm:2.2,mkt:6000,ls:1800,lb:2500,buyer:'oo',view:'client',duty:clone(DUTY_DEFAULT)};
 const KEY='rw-gap-gain-v1';
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){Object.assign(S,d);if(!S.duty||!S.duty.actOO)S.duty=clone(DUTY_DEFAULT)}}catch(e){}}
@@ -671,6 +684,7 @@ function render(){
    <tr class="tot"><td>Net changeover cost</td><td class="n">${money(net)}</td></tr></tbody>`;
   // alternatives
   renderAlts(R);
+  if(!$('#sendBox').classList.contains('hidden')) setTimeout(refreshMail,0);
   // summary
   const sm=summaryText(R);
   $('#summary').innerHTML='<p style="margin:0">'+sm.html+'</p>';
@@ -703,6 +717,8 @@ function summaryText(R){
 }
 
 /* ---------- friendly layer ---------- */
+function weekly(P){const r=(Number(S.loanRate)||0)/100/12, n=(Number(S.loanYears)||30)*12; if(!(P>0)||!n)return 0; const m=r?P*r/(1-Math.pow(1+r,-n)):P/n; return m*12/52}
+const kW=v=>'$'+(Math.round(v/10)*10).toLocaleString('en-AU');
 const kR=v=>{const a=Math.abs(v);return a>=1e6?'$'+(a/1e6).toFixed(2).replace(/0$/,'')+'m':'$'+Math.round(a/1e3).toLocaleString('en-AU')+'k'};
 function costParts(R){
   const sellP=R.now.s, buyP=R.buyP, isNSW=S.buy.state==='NSW';
@@ -729,7 +745,9 @@ function renderFriendly(R){
   // card 3: all-in
   const C=costParts(R);
   const c3=`<div class="pc"><div class="k"><i>3</i>All-in cost to move</div><div class="n">${C.net>0?kR(C.net):'–'}</div><p>The price gap plus about <b>${kR(C.duty)}</b> ${C.isNSW?'stamp duty':'stamp duty'} and <b>${kR(C.comm+C.mkt+C.ls+C.lb)}</b> selling and legal costs. An estimate we’ll confirm with you.</p></div>`;
-  $('#plain').innerHTML=c1+c2+c3;
+  const wk=weekly(C.net), rt=Number(S.loanRate)||0, yrs=Number(S.loanYears)||30;
+  const c4=`<div class="pc"><div class="k"><i>4</i>What it means each week</div><div class="n">${C.net>0&&wk?kW(wk):'–'}<span style="font-size:15px;font-weight:700"> /wk</span></div><p>${C.net>0&&wk?`Repayments if you borrowed the full ${kR(C.net)} over <b>${yrs} years at ${rt}%</b>. A Loan Market broker can tell you what you’d actually pay.`:'No extra borrowing needed on these numbers.'}</p></div>`;
+  $('#plain').innerHTML=c1+c2+c3+c4;
 }
 
 /* ---------- charts (SVG) ---------- */
@@ -899,7 +917,7 @@ function fillForm(){
   $('#sOwn').value=S.own?Math.round(S.own).toLocaleString('en-AU'):'';$('#bPrice').value=S.bPrice?Math.round(S.bPrice).toLocaleString('en-AU'):'';
   $('#iClient').value=S.client||'';$('#iAgent').value=S.agent||'';$('#iAgentC').value=S.agentC||'';
   $('#r1').value=S.rates[0];$('#r2').value=S.rates[1];$('#r3').value=S.rates[2];
-  $('#cComm').value=S.comm;$('#cMkt').value=S.mkt;$('#cLs').value=S.ls;$('#cLb').value=S.lb;
+  $('#lRate').value=S.loanRate;$('#lYears').value=S.loanYears;$('#cComm').value=S.comm;$('#cMkt').value=S.mkt;$('#cLs').value=S.ls;$('#cLb').value=S.lb;
   $('#sellDist').textContent=S.sell?dName(S.sell.d):'';$('#buyDist').textContent=S.buy?dName(S.buy.d):'';
   updateNote();
 }
@@ -920,7 +938,7 @@ const moneyInput=(id,key)=>{const el=$(id);el.addEventListener('input',()=>{S[ke
 moneyInput('#sOwn','own');moneyInput('#bPrice','bPrice');
 [['#iClient','client'],['#iAgent','agent'],['#iAgentC','agentC']].forEach(([id,k])=>$(id).addEventListener('input',e=>{S[k]=e.target.value;save();if(D)render()}));
 [['#r1',0],['#r2',1],['#r3',2]].forEach(([id,i])=>$(id).addEventListener('input',e=>{S.rates[i]=num(e.target.value)||0;save();if(D)render()}));
-[['#cComm','comm'],['#cMkt','mkt'],['#cLs','ls'],['#cLb','lb']].forEach(([id,k])=>$(id).addEventListener('input',e=>{S[k]=num(e.target.value)||0;save();if(D)render()}));
+[['#cComm','comm'],['#cMkt','mkt'],['#cLs','ls'],['#cLb','lb'],['#lRate','loanRate'],['#lYears','loanYears']].forEach(([id,k])=>$(id).addEventListener('input',e=>{S[k]=num(e.target.value)||0;save();if(D)render()}));
 $('#moveForm').addEventListener('submit',e=>{e.preventDefault();
   if(!S.sell||!S.buy){$('#formNote').textContent='Choose both suburbs from the list first.';$('#formNote').style.color='var(--bad)';return}
   if(S.sell.code===S.buy.code&&S.sType===S.bType){$('#formNote').textContent='Pick two different suburbs.';$('#formNote').style.color='var(--bad)';return}
@@ -1000,35 +1018,123 @@ function drawDuty(){dutyTable('#dActOO','actOO');dutyTable('#dActInv','actInv');
 $('#dReset').addEventListener('click',()=>{S.duty=clone(DUTY_DEFAULT);save();drawDuty();if(D)render()});
 
 /* ================= EXPORT ================= */
-function reportHtml(){
-  const css=$('#baseCss').textContent;
-  const node=$('#report').cloneNode(true); node.querySelectorAll('.noPrint').forEach(e=>e.remove()); const dt=node.querySelector('#detail'); if(dt){ if(!$('#detail').open) dt.remove(); else { dt.setAttribute('open',''); const sm=dt.querySelector('summary'); if(sm) sm.remove(); } } node.querySelectorAll('.tip').forEach(e=>e.remove());
-  const title=`Gap & Gain – ${S.sell.name} to ${S.buy.name}`;
-  return `<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet"><style>${css}
-@page{size:A4 landscape;margin:8mm}
-body{background:#fff}
-.report{box-shadow:none;padding:0;max-width:1400px;margin:0 auto}
-@media print{body{zoom:.66}.report{max-width:none}.panel,.kpi,.vMain,.summary{break-inside:avoid}}
-.kpis{grid-template-columns:repeat(5,minmax(0,1fr))!important}.lowerGrid{grid-template-columns:1fr 1fr!important}.hero{grid-template-columns:1.7fr 1fr!important}.plain{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-</style></head><body>${node.outerHTML}<p style="text-align:center;font:12px Lato,sans-serif;color:#7d7d7d" class="np">To save as PDF: choose “Save as PDF” in the print dialog (landscape).</p><style>@media print{.np{display:none}}</style><script>window.addEventListener('load',function(){setTimeout(function(){window.print()},600)})<\/script></body></html>`;
+async function savePdf(blob,name){
+  if(downloads){ await downloads.save({filename:name,data:blob}); return }
+  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+async function makeReportPdf(){
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const W=1180;
+  const host=document.createElement('div');host.style.cssText=`position:fixed;left:-14000px;top:0;width:${W}px;z-index:-1;background:#fff`;
+  const node=$('#report').cloneNode(true);
+  node.removeAttribute('id'); node.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+  node.querySelectorAll('.noPrint,.tip,#hov').forEach(el=>el.remove());
+  node.querySelectorAll('.alt span.noPrint').forEach(el=>el.remove());
+  const dt=node.querySelector('details'); if(dt){dt.setAttribute('open','');const sm=dt.querySelector('summary');if(sm)sm.remove()}
+  node.style.cssText='box-shadow:none;border-radius:0;padding:28px 32px;width:'+W+'px;box-sizing:border-box';
+  host.appendChild(node);document.body.appendChild(host);
+  try{
+    if(document.fonts&&document.fonts.ready) await document.fonts.ready;
+    // safe page breaks: bottoms of top-level blocks
+    const top=node.getBoundingClientRect().top;
+    const blocks=[...node.children,...node.querySelectorAll('details > *, .lowerGrid > *')].map(el=>{const r=el.getBoundingClientRect();return r.bottom-top}).filter(v=>v>0).sort((a,b)=>a-b);
+    const scale=2;
+    const canvas=await window.html2canvas(node,{scale,backgroundColor:'#ffffff',useCORS:true,logging:false,windowWidth:W});
+    const pdf=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    const pageH=Math.floor(W*297/210); // css px per A4 page at this width
+    const total=canvas.height/scale; let y=0, first=true;
+    while(y<total-4){
+      let end=Math.min(y+pageH,total);
+      if(end<total){const fit=blocks.filter(b=>b>y+pageH*0.35&&b<=y+pageH);if(fit.length)end=fit[fit.length-1]+8}
+      const h=end-y;
+      const pc=document.createElement('canvas');pc.width=canvas.width;pc.height=Math.round(h*scale);
+      const ctx=pc.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,pc.width,pc.height);
+      ctx.drawImage(canvas,0,Math.round(y*scale),canvas.width,pc.height,0,0,canvas.width,pc.height);
+      if(!first)pdf.addPage(); first=false;
+      pdf.addImage(pc.toDataURL('image/jpeg',0.9),'JPEG',0,0,210,h*210/W);
+      y=end;
+    }
+    return pdf.output('blob');
+  } finally { host.remove() }
 }
 $('#pdfBtn').addEventListener('click',async()=>{
-  const st=$('#repStatus'); if(!D||!D.R||D.R.err)return;
-  if(!downloads){
-    const name=`Gap-and-Gain-${S.sell.name}-to-${S.buy.name}`.replace(/[^A-Za-z0-9\-]+/g,'-')+'.html';
-    try{const u=URL.createObjectURL(new Blob([reportHtml()],{type:'text/html'}));const w=window.open(u,'_blank');
-      if(!w){const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove()}
-      setTimeout(()=>URL.revokeObjectURL(u),60000);st.className='status ok';st.textContent='Opened the report. Choose “Save as PDF” in the print dialog.'}
-    catch(e){st.className='status err';st.textContent='Couldn’t open the report.'}
-    return}
-  try{const name=`Gap-and-Gain-${S.sell.name}-to-${S.buy.name}`.replace(/[^A-Za-z0-9\-]+/g,'-')+'.html';
-    await downloads.save({filename:name,data:reportHtml()});st.className='status ok';st.textContent='Saved. Open the file and it will offer to print or save as PDF.'}
-  catch(e){st.className='status '+(e&&e.code==='declined'?'':'err');st.textContent=e&&e.code==='declined'?'Download cancelled.':'Couldn’t save the file just now.'}
+  const st=$('#repStatus'),btn=$('#pdfBtn'); if(!D||!D.R||D.R.err)return;
+  btn.disabled=true; st.className='status'; st.innerHTML='<span class="spin"></span>Making the PDF…';
+  const name=`Gap and Gain - ${S.sell.name} to ${S.buy.name}`.replace(/[^A-Za-z0-9 \-]+/g,'').trim()+'.pdf';
+  try{ await savePdf(await makeReportPdf(),name); st.className='status ok'; st.textContent='PDF saved.' }
+  catch(e){ st.className='status '+(e&&e.code==='declined'?'':'err'); st.textContent=e&&e.code==='declined'?'Download cancelled.':'Couldn’t make the PDF just now.' }
+  finally{ btn.disabled=false }
 });
 $('#copyBtn').addEventListener('click',async()=>{
   const st=$('#repStatus'); if(!D||!D.R||D.R.err)return;
   const t=[$('#vHead').textContent,$('#vSub').textContent,'',...$$('#plain .pc').map(c=>c.querySelector('.k').textContent.replace(/^\d/,'')+': '+c.querySelector('p').textContent),'',summaryText(D.R).text,'','General information only, not financial advice. Past movements don’t predict future values. Source: NEOVAL.'].join('\n');
   try{await navigator.clipboard.writeText(t);st.className='status ok';st.textContent='Summary copied.'}catch(e){st.className='status err';st.textContent='Copy was blocked by the browser.'}
+});
+
+/* ================= SEND TO CLIENT ================= */
+function linkList(){return Object.entries(MARKET.links).filter(([k,l])=>l&&l.url&&!l.hostedOnly).map(([k,l])=>({label:l.label.replace('{suburb}',S.buy.name),url:l.url.replace('{suburb}',encodeURIComponent(S.buy.name))}))}
+function emailText(){
+  const R=D.R, AG=agentInfo(), first=(S.client||'').trim().split(/\s+(?:and|&)\s+|,\s*/)[0].split(/\s+/)[0];
+  const cards=$$('#plain .pc').map(c=>'• '+c.querySelector('.k').textContent.replace(/^\d/,'')+': '+c.querySelector('p').textContent);
+  return [`Hi ${first||'there'},`,'',`Thanks for your time. As promised, here’s a quick look at what it would take to move from ${S.sell.name} to ${S.buy.name}.`,'',
+    $('#vHead').textContent+'. '+$('#vSub').textContent,'',...cards,'',`I’ve attached a one-page summary. These are suburb-wide figures, so the next step is an appraisal of your own home to turn them into your real numbers.`,'',
+    'Useful links:',...linkList().map(l=>`${l.label}: ${l.url}`),'',`Kind regards,`,AG.name||'',(AG.title?AG.title+', ':'')+MARKET.office,AG.contact||'','',
+    'General information only, not financial advice. Past price movements don’t predict future values. Source: NEOVAL.'].join('\n').replace(/\n{3,}/g,'\n\n');
+}
+function sheetHtml(){
+  const R=D.R, AG=agentInfo();
+  const chart=$('#mainChart svg')?$('#mainChart svg').outerHTML:'';
+  return `<div style="width:1123px;height:794px;box-sizing:border-box;padding:28px 34px;background:#fff;font:400 13px/1.45 Lato,system-ui,sans-serif;color:#3f3f3f;display:flex;flex-direction:column;gap:12px">
+   <div style="display:flex;align-items:center;gap:14px;border-bottom:3px solid #ffe512;padding-bottom:10px">
+     <img src="${$('.logo').src}" style="width:46px;height:46px">
+     <div style="flex:1"><div style="font-family:'Playfair Display',Georgia,serif;font-size:26px;color:#595959;line-height:1.1">Your next move: ${esc(S.sell.name)} → ${esc(S.buy.name)}</div>
+       <div style="font-size:12px;color:#595959">${S.client?'Prepared for '+esc(S.client)+' · ':''}${esc($('#rSub').textContent)} · ${today()}</div></div>
+     ${AG.name?`<div style="display:flex;align-items:center;gap:10px;text-align:right">${AG.photo?'':''}<div><b style="font-size:14px;color:#3a3a3a">${esc(AG.name)}</b><br><span style="font-size:12px">${esc(AG.title||MARKET.office)}</span>${AG.contact?`<br><span style="font-size:12px">${esc(AG.contact)}</span>`:''}</div>${AG.photo?`<img src="${esc(AG.photo)}" style="width:58px;height:58px;border-radius:50%;object-fit:cover;border:3px solid #ffe512">`:''}</div>`:''}
+   </div>
+   <div style="display:grid;grid-template-columns:1.7fr 1fr;gap:12px">
+     <div style="background:${$('#vMain').classList.contains('neutral')?'#f5f5f5':'#ffe512'};border-radius:12px;padding:16px 18px;color:#3a3a3a"><div style="font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase">${esc($('#vScope').textContent)}</div><div style="font-family:'Playfair Display',Georgia,serif;font-size:26px;line-height:1.15;margin:4px 0 6px">${$('#vHead').innerHTML}</div><div style="font-size:14px">${$('#vSub').innerHTML}</div></div>
+     <div style="background:#3a3a3a;color:#fff;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;justify-content:center">${$('#big').innerHTML.replace(/class="n"/,'style="font:900 46px/1 Lato,sans-serif;color:#ffe512"').replace(/class="t"/,'style="font-size:15px;margin-top:8px"').replace(/class="s"/,'style="font-size:11px;color:#c9c9c9;margin-top:6px"')}</div>
+   </div>
+   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${$$('#plain .pc').map(c=>`<div style="background:#f5f5f5;border-top:4px solid #ffe512;border-radius:10px;padding:10px 12px"><div style="font-size:10px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;color:#7d7d7d">${esc(c.querySelector('.k').textContent.replace(/^\d/,''))}</div><div style="font-size:22px;font-weight:900;color:#3a3a3a;margin:3px 0">${c.querySelector('.n').innerHTML}</div><div style="font-size:12px;font-weight:300;line-height:1.4">${c.querySelector('p').innerHTML}</div></div>`).join('')}</div>
+   <div style="flex:1;min-height:0;border:1px solid #dcdcdd;border-radius:12px;padding:8px 12px;display:flex;flex-direction:column"><div style="font-weight:700;color:#595959;font-size:13px">The gap you need to bridge</div><div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center">${chart.replace('<svg ','<svg style="width:100%;height:100%;max-height:250px" preserveAspectRatio="xMidYMid meet" ')}</div></div>
+   <div style="display:flex;gap:14px;align-items:flex-end">
+     <div style="flex:1;font-size:12px"><b style="color:#3a3a3a">Next steps</b><br>${linkList().map(l=>`${esc(l.label)}: <span style="color:#3a3a3a">${esc(l.url.replace(/^https?:\/\//,''))}</span>`).join('<br>')}</div>
+     <div style="flex:1.2;font-size:9.5px;color:#7d7d7d">General information only, not financial, legal or tax advice, and not a valuation. Typical values are NEOVAL’s modelled suburb medians (data to ${mL(R.now.m)}); your own property may differ. Past price movements don’t predict future values. Projections and repayments illustrate the arithmetic and are not forecasts or loan offers. Duty and selling costs are estimates.</div>
+   </div></div>`;
+}
+function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function makeSummaryPdf(){
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const host=document.createElement('div');host.style.cssText='position:fixed;left:-12000px;top:0;z-index:-1';host.innerHTML=sheetHtml();document.body.appendChild(host);
+  try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready;
+    const canvas=await window.html2canvas(host.firstElementChild,{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false});
+    const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+    pdf.addImage(canvas.toDataURL('image/jpeg',0.9),'JPEG',0,0,297,210);
+    return pdf.output('blob');
+  } finally { host.remove() }
+}
+function refreshMail(){
+  if(!D||!D.R||D.R.err)return;
+  const txt=emailText(); const ta=$('#mailText'); if(!ta.dataset.edited) ta.value=txt;
+  const subj=`Your next move: ${S.sell.name} to ${S.buy.name}`;
+  $('#mailLink').href=`mailto:${encodeURIComponent(($('#cEmail').value||'').trim())}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(ta.value)}`;
+}
+$('#sendBtn').addEventListener('click',()=>{if(!D||!D.R||D.R.err)return;const b=$('#sendBox');b.classList.toggle('hidden');if(!b.classList.contains('hidden')){refreshMail();b.scrollIntoView({behavior:'smooth',block:'nearest'})}});
+$('#mailText').addEventListener('input',()=>{$('#mailText').dataset.edited='1';refreshMail()});
+$('#cEmail').addEventListener('input',refreshMail);
+$('#mailCopy').addEventListener('click',async()=>{const st=$('#sendStatus');try{await navigator.clipboard.writeText($('#mailText').value);st.className='status ok';st.textContent='Email text copied.'}catch(e){st.className='status err';st.textContent='Copy was blocked by the browser.'}});
+$('#sumPdf').addEventListener('click',async()=>{
+  const st=$('#sendStatus'),btn=$('#sumPdf'); if(!D||!D.R||D.R.err)return;
+  btn.disabled=true; st.className='status'; st.innerHTML='<span class="spin"></span>Making the PDF…';
+  const name=`${S.client?S.client+' - ':''}Your next move - ${S.sell.name} to ${S.buy.name}`.replace(/[^A-Za-z0-9 \-]+/g,'').trim()+'.pdf';
+  try{
+    const blob=await makeSummaryPdf();
+    await savePdf(blob,name);
+    st.className='status ok'; st.textContent='PDF saved. Attach it to the email.';
+  }catch(e){ st.className='status '+(e&&e.code==='declined'?'':'err'); st.textContent=e&&e.code==='declined'?'Download cancelled.':'Couldn’t make the PDF just now.' }
+  finally{ btn.disabled=false }
 });
 
 /* ================= BOOT ================= */
